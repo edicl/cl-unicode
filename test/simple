@@ -425,6 +425,18 @@
 (= #x10ffff (character-named "U+10ffff" :try-hex-notation-p t :want-code-point-p t))
 (null (character-named "U+110000" :try-hex-notation-p t  :try-lisp-names-p nil :want-code-point-p t))
 
+;; normalization forms of empty input
+(null (normalization-form-c ""))
+(null (normalization-form-d ""))
+(null (normalization-form-k-c ""))
+(null (normalization-form-k-d ""))
+(null (normalization-form-c '()))
+(null (normalization-form-d '()))
+(null (normalization-form-k-c '()))
+(null (normalization-form-k-d '()))
+(string= "" (map 'string #'code-char (normalization-form-c "")))
+(string= "" (map 'string #'code-char (normalization-form-k-c "")))
+
 ;; alternative character syntax - see the settings of the
 ;; corresponding special variables in CL-UNICODE-TEST::SIMPLE-TESTS
 (char= #\A #\Latin_Capital_Letter_A)
