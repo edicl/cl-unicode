@@ -313,19 +313,20 @@ is a Lisp character."
   "Unicode Canonical Composition algorithm. See: https://dev.w3.org/cvsweb/~checkout~/charlint/charlint.pl?rev=1.28;content-type=text%2Fx-perl"
   (flet ((combine (first second)
            (cdr (assoc second (gethash first *composition-mappings*)))))
-    (loop with last-class = -1 and start = (car code-points) and result = nil and acc = nil
-          for c in (rest code-points)
-          for ccc = (combining-class c)
-          for composite = (combine start c)
-          do (cond
-               ((and (< last-class ccc) (integerp composite))
-                (setf start composite))
-               ((= ccc 0)
-                (setf result (nconc acc (cons start result)))
-                (setf start c
-                      last-class -1
-                      acc nil))
-               (t
-                (setf last-class ccc)
-                (push c acc)))
-          finally (return (nreverse (nconc acc (cons start result)))))))
+    (when code-points
+      (loop with last-class = -1 and start = (car code-points) and result = nil and acc = nil
+            for c in (rest code-points)
+            for ccc = (combining-class c)
+            for composite = (combine start c)
+            do (cond
+                 ((and (< last-class ccc) (integerp composite))
+                  (setf start composite))
+                 ((= ccc 0)
+                  (setf result (nconc acc (cons start result)))
+                  (setf start c
+                        last-class -1
+                        acc nil))
+                 (t
+                  (setf last-class ccc)
+                  (push c acc)))
+            finally (return (nreverse (nconc acc (cons start result))))))))
