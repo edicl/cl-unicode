@@ -1,7 +1,10 @@
-The files in this directory were downloaded from
+The files in this directory are Unicode 18.0.0 data files, downloaded from
 
-  http://unicode.org/Public/UNIDATA/
+  https://www.unicode.org/Public/18.0.0/ucd/       (UCD.zip: *.txt,
+                                                     auxiliary/, emoji/)
+  https://www.unicode.org/Public/18.0.0/idna/      (idna/)
 
-on 2018-01-01.
+on 2026-12-15.
 
-The file DerivedCoreProperties.txt is only used for testing.
+The files DerivedCoreProperties.txt and NormalizationTest.txt are only
+used for testing.

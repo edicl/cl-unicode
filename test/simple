@@ -75,6 +75,11 @@
 (not (has-property (code-char 1) "Block:Arrows"))
 (equal '(1 1) (age 1))
 (equal '(1 1) (age (code-char 1)))
+
+(equal '(18 0) (age #x0558))
+(string= "MODIFIER LETTER ARMENIAN SMALL EH" (unicode-name #x0558))
+(equal '(16 0) (age #x10D40))
+(string= "Garay" (script #x10D40))
 (string= "BN" (bidi-class 1))
 (string= "BN" (bidi-class (code-char 1)))
 (has-property 1 "BidiClass:BN")

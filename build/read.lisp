@@ -40,17 +40,16 @@ list of fields in the line"
        (when *compile-verbose*
          (format t "~&;;; Parsing Unicode file ~A" (file-namestring pathname))
          (force-output))
-       (with-open-file (binary-in pathname :element-type 'flex:octet)
+       (with-open-file (in pathname :external-format #+clisp charset:utf-8 #-clisp :utf-8)
          ;; Unicode data files must be read as UTF-8
-         (let ((in (flex:make-flexi-stream binary-in :external-format '(:utf-8 :eol-style :lf))))
-           (loop
+         (loop
             (flet ((get-line-contents ()
                      (let ((line (or (read-line in nil) (return))))
                        (and (not (ppcre:scan "^\\s*(?:#|$)" line))
                             (ppcre:split "\\s*(#.*)?$|\\s*;\\s*" line :limit most-positive-fixnum)))))
               (let ((,contents-name (get-line-contents)))
                 (when ,contents-name
-                  ,@body))))))))
+                  ,@body)))))))
 
 (defmacro with-unicode-codepoint-file (((&rest bindings) file-name &optional two-line-ranges) &body body)
   "Utility macro to parse a file which is formatted as described in
@@ -201,6 +200,17 @@ script to the corresponding entries in *CHAR-DATABASE*."
         when char-info
           do (setf (decomposition-mapping* char-info) mapping)))
 
+(defun add-binary-property (code-point-range property)
+  (pushnew property *binary-properties* :test #'eq)
+  (with-code-point-range (code-point code-point-range)
+    (let ((char-info (aref *char-database* code-point)))
+      (unless char-info
+        ;; this file actually contains some information for
+        ;; unassigned (but reserved) code points, like e.g. #xfff0
+        (setf char-info (make-instance 'char-info :code-point code-point)
+              (aref *char-database* code-point) char-info))
+      (push property (binary-props* char-info)))))
+
 (defun read-binary-properties ()
   "Parses the file \"PropList.txt\" and adds information about binary
 properties to the corresponding entries in *CHAR-DATABASE*."
@@ -211,15 +221,15 @@ properties to the corresponding entries in *CHAR-DATABASE*."
     ;; point not being mentioned in UnicodeData.txt - see also the
     ;; initform for GENERAL-CATEGORY in the definition of CHAR-INFO
     (unless (eq property '#.(property-symbol "NoncharacterCodePoint"))
-      (pushnew property *binary-properties* :test #'eq)
-      (with-code-point-range (code-point code-point-range)
-        (let ((char-info (aref *char-database* code-point)))
-          (unless char-info
-            ;; this file actually contains some information for
-            ;; unassigned (but reserved) code points, like e.g. #xfff0
-            (setf char-info (make-instance 'char-info :code-point code-point)
-                  (aref *char-database* code-point) char-info))
-          (push property (binary-props* char-info)))))))
+      (add-binary-property code-point-range property))))
+
+(defun read-emoji-properties ()
+  "Parses the file \"emoji/emoji-data.txt\" and adds the emoji binary
+properties \(Emoji, Emoji_Presentation, Emoji_Modifier,
+Emoji_Modifier_Base, Emoji_Component, Extended_Pictographic) to the
+corresponding entries in *CHAR-DATABASE*."
+  (with-unicode-codepoint-file ((code-point-range (property symbol)) "emoji/emoji-data.txt")
+    (add-binary-property code-point-range property)))
 
 (defun read-derived-age ()
   "Parses the file \"DerivedAge.txt\" and adds information about the
@@ -338,6 +348,7 @@ source code files for CL-UNICODE."
   (read-code-blocks)
   (read-word-breaks)
   (read-binary-properties)
+  (read-emoji-properties)
   (read-derived-age)
   (read-mirroring-glyphs)
   (read-jamo)

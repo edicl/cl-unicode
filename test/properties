@@ -105,3 +105,18 @@
 (#x0028 "BidiMirrored" t)
 (#x0028 "IsBidiMirrored" t)
 (#x0027 "Bidi_Mirrored" nil)
+
+;;; emoji-data.txt
+(#x1F600 "Extended_Pictographic" t)
+(#x00A9 "ExtendedPictographic" t)
+(#x0041 "Extended_Pictographic" nil)
+(#x1F3FB "Emoji_Modifier" t)
+(#x1F3FB "Emoji_Component" t)
+(#x261D "Emoji_Modifier_Base" t)
+(#x231A "Emoji_Presentation" t)
+(#x0023 "Emoji" t)
+(#x0041 "Emoji" nil)
+;;; scripts added after 13.0
+(#x10D40 "Garay" t)
+(#x10D40 "Script:Garay" t)
+(#x0041 "Garay" nil)
