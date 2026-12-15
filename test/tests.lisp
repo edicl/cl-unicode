@@ -164,6 +164,46 @@ succeeded."
                                    (cl-unicode:normalization-form-k-c source)
                                    (cl-unicode:normalization-form-k-d source)))))))))
 
+(defun quick-check-tests (&key (file-name
+                                (make-pathname :name "normalization-forms"
+                                               :type nil :version nil
+                                               :defaults *this-file*))
+                            verbose)
+  "Loops through the lines \(C1 C2 C3 C4 C5) of FILE-NAME \(see
+NORMALIZATION-TESTS) and checks QUICK-CHECK for each column and form
+against the expected normal forms from NormalizationTest.txt: :YES
+means a column is normalized, :NO that it isn't.  Prints each test to
+*STANDARD-OUTPUT* if VERBOSE is true and shows a simple progress
+indicator otherwise.  Returns a true value iff all tests succeeded."
+  (with-open-file (stream file-name)
+    (do-tests ((format nil "Quick check against normalization forms from file ~S"
+                       (file-namestring file-name))
+               (not verbose))
+      (let ((input-line (or (read stream nil) (done)))
+            errors)
+        (when verbose
+          (format t "~&~A: " (first input-line)))
+        (destructuring-bind (c1 c2 c3 c4 c5)
+            input-line
+          (declare (ignore c1))
+          (loop for form in '(:nfc :nfd :nfkc :nfkd)
+                for expected-forms in (list (list c2 c2 c2 c4 c4)
+                                            (list c3 c3 c3 c5 c5)
+                                            (list c4 c4 c4 c4 c4)
+                                            (list c5 c5 c5 c5 c5))
+                do (loop for code-points in input-line
+                         for expected in expected-forms
+                         for quick-check = (quick-check code-points form)
+                         for normalizedp = (equal code-points expected)
+                         unless (case quick-check
+                                  (:yes normalizedp)
+                                  (:no (not normalizedp))
+                                  (:maybe t))
+                           do (push (format nil "~A ~X: quick check ~S, normalized ~S"
+                                            form code-points quick-check normalizedp)
+                                    errors))))
+        errors))))
+
 (defun run-all-tests (&key verbose)
   "Runs all tests for CL-UNICODE and returns a true value iff all
 tests succeeded.  VERBOSE is interpreted by the individual test suites
@@ -179,6 +219,7 @@ above."
                                                                 :defaults *this-file*)))
       (run-test-suite (property-tests :verbose verbose))
       (run-test-suite (simple-tests :verbose verbose))
-      (run-test-suite (normalization-tests :verbose verbose)))
+      (run-test-suite (normalization-tests :verbose verbose))
+      (run-test-suite (quick-check-tests :verbose verbose)))
     (format t "~2&~:[Some tests failed~;All tests passed~]." successp)
     successp))

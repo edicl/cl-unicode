@@ -62,6 +62,11 @@ corresponding character \(unless all of them are NIL).")
 
 (defvar *composition-mappings* (make-hash-table))
 
+(defvar *nfkc-casefold-mappings* (make-hash-table)
+  "A hash table which maps code points to a one-element list holding
+their NFKC_Casefold mapping \(a possibly empty list of code points) if
+it differs from the code point itself.")
+
 (defvar *general-categories* nil
   "A list of all property symbols which denote general categories.")
 
