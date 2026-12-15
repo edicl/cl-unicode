@@ -146,17 +146,39 @@ using DUMP-METHOD."
     (dump-method 'decomposition-mapping 'decomposition-mapping* out #'equal)
     (dump-method 'case-folding-mapping 'case-folding-mapping* out #'equal)))
 
-(defun dump-hash-table (hash-table-name stream)
+(defstruct (base-string-literal (:constructor make-base-string-literal (string)))
+  "Wraps a string which is printed so that it is read back as a
+SIMPLE-BASE-STRING."
+  string)
+
+(defmethod print-object ((object base-string-literal) stream)
+  (format stream "#.(~S ~S '~S)"
+          'coerce (base-string-literal-string object) 'simple-base-string))
+
+(defun maybe-base-string-literal (object)
+  "Returns a BASE-STRING-LITERAL for OBJECT if OBJECT is a string of
+ASCII characters, OBJECT itself otherwise."
+  (if (and (stringp object)
+           (every (lambda (char) (< (char-code char) 128)) object))
+      (make-base-string-literal object)
+      object))
+
+(defun dump-hash-table (hash-table-name stream &key base-strings)
   "Writes code to the STREAM which reinitializes the hash table
 contained in the global special variable named HASH-TABLE-NAME to its
 current state.  It is assumed that all keys and values of the hash
-table can be printed readably."
+table can be printed readably.  If BASE-STRINGS is true, string keys
+and values which only contain ASCII characters are written so that they
+are read back as base strings."
   (print `(clrhash ,hash-table-name) stream)
   (let ((key-value-alist
-         (loop for key being the hash-keys of (symbol-value hash-table-name)
-               using (hash-value value)
-               when value
-               collect (cons key value))))
+          (loop for key being the hash-keys of (symbol-value hash-table-name)
+                using (hash-value value)
+                when value
+                collect (if base-strings
+                            (cons (maybe-base-string-literal key)
+                                  (maybe-base-string-literal value))
+                            (cons key value)))))
     (print `(loop for (key . value) in ',key-value-alist
                   do (setf (gethash key ,hash-table-name) value))
            stream)))
@@ -166,10 +188,10 @@ table can be printed readably."
 hash-tables.lisp using DUMP-HASH-TABLE."
   (with-output-to-source-file (out "../hash-tables.lisp")
     (dump-hash-table '*canonical-names* out)
-    (dump-hash-table '*names-to-code-points* out)
-    (dump-hash-table '*code-points-to-names* out)
-    (dump-hash-table '*unicode1-names-to-code-points* out)
-    (dump-hash-table '*code-points-to-unicode1-names* out)
+    (dump-hash-table '*names-to-code-points* out :base-strings t)
+    (dump-hash-table '*code-points-to-names* out :base-strings t)
+    (dump-hash-table '*unicode1-names-to-code-points* out :base-strings t)
+    (dump-hash-table '*code-points-to-unicode1-names* out :base-strings t)
     (dump-hash-table '*case-mappings* out)
     (dump-hash-table '*special-case-mappings* out)
     (dump-hash-table '*jamo-short-names* out)

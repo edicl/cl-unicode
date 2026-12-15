@@ -351,21 +351,24 @@ source code files for CL-UNICODE."
 (defun build-name-mappings ()
   "Initializes and fills the hash tables which map code points to
 \(Unicode 1.0) names and vice versa using the information in
-*CHAR-DATABASE*."
+*CHAR-DATABASE*.  Keys of the tables which map names to code points
+are canonicalized and upcased."
   (clrhash *names-to-code-points*)
   (clrhash *unicode1-names-to-code-points*)
   (clrhash *code-points-to-names*)
   (clrhash *code-points-to-unicode1-names*)
-  (loop for char-info across *char-database*
-        for name = (and char-info (name char-info))
-        for unicode1-name = (and char-info (unicode1-name* char-info))
-        for code-point = (and char-info (code-point char-info))
-        when name
-        do (setf (gethash code-point *code-points-to-names*) name
-                 (gethash (canonicalize-name name) *names-to-code-points*) code-point)
-        when unicode1-name
-        do (setf (gethash code-point *code-points-to-unicode1-names*) unicode1-name
-                 (gethash (canonicalize-name unicode1-name) *unicode1-names-to-code-points*) code-point)))
+  (flet ((key (name)
+           (string-upcase (canonicalize-name name))))
+    (loop for char-info across *char-database*
+          for name = (and char-info (name char-info))
+          for unicode1-name = (and char-info (unicode1-name* char-info))
+          for code-point = (and char-info (code-point char-info))
+          when name
+          do (setf (gethash code-point *code-points-to-names*) name
+                   (gethash (key name) *names-to-code-points*) code-point)
+          when unicode1-name
+          do (setf (gethash code-point *code-points-to-unicode1-names*) unicode1-name
+                   (gethash (key unicode1-name) *unicode1-names-to-code-points*) code-point))))
 
 (defun build-case-mapping ()
   "Initializes and filles the *CASE-MAPPINGS* hash table from

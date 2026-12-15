@@ -36,13 +36,13 @@
   "A hash tables which maps property symbols \(see PROPERTY-SYMBOL) to
 their \"canonical names\", i.e. to strings.")
 
-(defvar *names-to-code-points* (make-hash-table :test 'equalp :size 20000)
-  "A hash table which \(case-insensitively) maps \"canonicalized\"
-character names to their code points.")
+(defvar *names-to-code-points* (make-hash-table :test 'equal :size 20000)
+  "A hash table which maps \"canonicalized\" and upcased character
+names to their code points.")
 
-(defvar *unicode1-names-to-code-points* (make-hash-table :test 'equalp :size 2000)
-  "A hash table which \(case-insensitively) maps \"canonicalized\"
-Unicode 1.0 character names to their code points.")
+(defvar *unicode1-names-to-code-points* (make-hash-table :test 'equal :size 2000)
+  "A hash table which maps \"canonicalized\" and upcased Unicode 1.0
+character names to their code points.")
 
 (defvar *code-points-to-names* (make-hash-table :size 20000)
   "A hash table which maps code points to the corresponding character
@@ -97,9 +97,9 @@ the property.")
   "A hash table which maps code points to their Jamo short names.
 Needed to compute Hangul syllable names - see COMPUTE-HANGUL-NAME.")
 
-(defvar *hangul-syllables-to-code-points* (make-hash-table :test 'equalp :size 12000)
-  "A hash table which \(case-insensitively) maps Hangul syllable name
-parts to their code points.")
+(defvar *hangul-syllables-to-code-points* (make-hash-table :test 'equal :size 12000)
+  "A hash table which maps upcased Hangul syllable name parts to their
+code points.")
 
 (defvar *try-unicode1-names-p* t
   "This is the default value for the :TRY-UNICODE1-NAMES-P keyword

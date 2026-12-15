@@ -304,6 +304,8 @@
 (= #xd4db (character-named "HANGUL SYLLABLE PWILH" :want-code-point-p t))
 (= #xd4db (character-named "HANGUL syllable Pwilh" :want-code-point-p t))
 (null (character-named "HANGUL SYLLABLE FOO"))
+(= #x41 (character-named "latin capital letter a" :want-code-point-p t))
+(= #x41 (character-named "Latin_Capital-Letter A" :want-code-point-p t))
 
 ;; CJK ideograph names
 (string-equal (unicode-name #x340f) "CJK UNIFIED IDEOGRAPH-340F")

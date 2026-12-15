@@ -157,7 +157,7 @@ is true.  This can be especially useful for Lisp implementations where
 CHAR-CODE-LIMIT is smaller than +CODE-POINT-LIMIT+."
   (when (stringp scripts-to-try)
     (setq scripts-to-try (list scripts-to-try)))
-  (let* ((canonicalized-name (canonicalize-name name))
+  (let* ((canonicalized-name (string-upcase (canonicalize-name name)))
          (code-point (or (gethash canonicalized-name *names-to-code-points*)
                          (maybe-find-hangul-syllable-code-point canonicalized-name)
                          (maybe-find-cjk-code-point canonicalized-name)
