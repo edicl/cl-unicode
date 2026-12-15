@@ -232,11 +232,6 @@ code point.  The second return value is the property symbol of the
 category.
 
 See also GENERAL-CATEGORIES.")
-  (:method :around (c)
-   (multiple-value-bind (name symbol)
-       (call-next-method)
-     (cond (name (values name symbol))
-           (t (values "Cn" '#.(property-symbol "Cn"))))))
   (:method ((char character))
    (general-category (char-code char))))
 
@@ -290,8 +285,6 @@ is also its Unicode code point.")
 non-negative integer.  C can be the character's code point \(a
 positive integer) or a \(Lisp) character assuming its character code
 is also its Unicode code point.")
-  (:method :around (c)
-   (or (call-next-method) 0))
   (:method ((char character))
    (combining-class (char-code char))))
 

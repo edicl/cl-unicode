@@ -63,42 +63,97 @@ CODE-POINT with the attribute LAST-ATTRIBUTE to the result."
                  last-code-point code-point)))))
     (nreverse range-list)))
 
-(defun split-range-list (range-list)
-  "Recursively splits a range list as returned by BUILD-RANGE-LIST in
-the middle and thus converts it into a binary search tree which can be
-used by the TREE-LOOKUP function."
-  (let ((length (length range-list)))
-    (cond ((zerop length) nil)
-          (t (let ((middle (round (1- length) 2)))
-               (list (nth middle range-list)
-                     (split-range-list (subseq range-list 0 middle))
-                     (split-range-list (subseq range-list (1+ middle)))))))))
+(defun build-packed-table (reader test &optional default)
+  "Builds a two-stage table for READER which is one of the readers of
+the CHAR-INFO class, using the ranges from BUILD-RANGE-LIST \(TEST
+decides whether two attributes are the same).  Returns five values: the
+number of bits SHIFT for the block size 2^SHIFT; STAGE1, which maps
+\(ASH CODE-POINT \(- SHIFT)) to a block number; STAGE2, the deduplicated
+blocks of indices into the third value; the vector of distinct
+attributes; and the number of bits \(8 or 16) of the elements of STAGE2.
+The block size is chosen to make the table as small as possible.  The
+attribute NIL and code points not covered by the ranges get the index
+0, which stands for DEFAULT."
+  (let ((value-indices (make-hash-table :test 'equal))
+        (table-values (make-array 1 :adjustable t :fill-pointer t :initial-element default))
+        (indices (make-array +code-point-limit+ :element-type '(unsigned-byte 16)
+                                                :initial-element 0)))
+    (setf (gethash nil value-indices) 0
+          (gethash default value-indices) 0)
+    (loop for ((from . to) . value) in (build-range-list reader test)
+          for index = (or (gethash value value-indices)
+                          (setf (gethash value value-indices)
+                                (vector-push-extend value table-values)))
+          do (fill indices index :start from :end (1+ to)))
+    (when (> (length table-values) 65536)
+      (error "Too many distinct values for a packed table: ~D." (length table-values)))
+    (let ((bits (if (<= (length table-values) 256) 8 16))
+          best)
+      (loop for shift from 4 to 9
+            for block-size = (ash 1 shift)
+            for blocks = (make-hash-table :test 'equalp)
+            for stage2 = (make-array 0 :element-type `(unsigned-byte ,bits)
+                                       :adjustable t :fill-pointer t)
+            for stage1 = (make-array (ceiling +code-point-limit+ block-size)
+                                     :element-type '(unsigned-byte 16))
+            do (loop for i below (length stage1)
+                     for start = (* i block-size)
+                     for block = (subseq indices start (+ start block-size))
+                     do (setf (aref stage1 i)
+                              (or (gethash block blocks)
+                                  (prog1
+                                      (setf (gethash block blocks)
+                                            (floor (fill-pointer stage2) block-size))
+                                    (loop for index across block
+                                          do (vector-push-extend index stage2))))))
+               (let ((size (+ (* 2 (length stage1))
+                              (* (/ bits 8) (length stage2)))))
+                 (when (and (< (/ (length stage2) block-size) 65536)
+                            (or (null best) (< size (first best))))
+                   (setq best (list size shift stage1
+                                    (coerce stage2 `(simple-array (unsigned-byte ,bits) (*))))))))
+      (destructuring-bind (size shift stage1 stage2) best
+        (declare (ignore size))
+        (values shift stage1 stage2 (coerce table-values 'simple-vector) bits)))))
 
-(defun build-tree (reader &optional (test #'eq))
-  "Uses BUILD-RANGE-LIST and SPLIT-RANGE-LIST to build a binary search
-tree for READER which is one of the readers of the CHAR-INFO class.
-Attributes are compared with TEST."
-  (split-range-list (build-range-list reader test)))
+(defstruct (vector-literal (:constructor make-vector-literal (vector bits)))
+  "Wraps a vector of integers which is printed so that it is read back
+as a \(SIMPLE-ARRAY \(UNSIGNED-BYTE BITS) \(*))."
+  vector
+  bits)
 
-(defun dump-method (name reader stream &optional (test #'eq test-provided-p))
+(defmethod print-object ((object vector-literal) stream)
+  (format stream "#.(~S '#(" 'coerce)
+  (loop for element across (vector-literal-vector object)
+        for i from 0
+        do (when (plusp i)
+             (write-char (if (zerop (mod i 32)) #\Newline #\Space) stream))
+           (format stream "~D" element))
+  (format stream ") '(~S (~S ~D) (*)))"
+          'simple-array 'unsigned-byte (vector-literal-bits object)))
+
+(defun dump-method (name reader stream &key (test #'eq) symbolp default)
   "Writes a method definition for a unary method called NAME
 specialized for integer \(code points) to the stream STREAM which
 returns a value equivalent to
 
-  \(APPLY READER \(AREF *CHAR-DATABASE* <code-point>))
+  \(OR \(APPLY READER \(AREF *CHAR-DATABASE* <code-point>)) DEFAULT)
 
-but uses compact binary search trees instead of the *CHAR-DATABASE*
-array.  TEST is used by BUILD-TREE to decide whether two adjacent
-characters have the same attribute.  If TEST isn't provided, it is
-assumed that the attribute is a property symbol and the method will
-return two values - the symbol and the canonical name of the symbol."
-  (let ((definition (if test-provided-p
-                      `(defmethod ,name ((code-point integer))
-                         (tree-lookup code-point ',(build-tree reader test)))
-                      `(defmethod ,name ((code-point integer))
-                         (let ((symbol (tree-lookup code-point ',(build-tree reader))))
-                           (values (property-name symbol) symbol))))))
-    (print definition stream)))
+but uses a compact two-stage table \(see BUILD-PACKED-TABLE) instead of
+the *CHAR-DATABASE* array.  DEFAULT is also returned for integers which
+are not code points.  TEST is used to decide whether two adjacent
+characters have the same attribute.  If SYMBOLP is true, it is assumed
+that the attribute is a property symbol and the method will return two
+values - the canonical name of the symbol and the symbol."
+  (multiple-value-bind (shift stage1 stage2 table-values bits)
+      (build-packed-table reader test default)
+    (print `(define-packed-property ,name (:shift ,shift
+                                           :stage2-bits ,bits
+                                           :symbolp ,symbolp)
+              ,(make-vector-literal stage1 16)
+              ,(make-vector-literal stage2 bits)
+              ,table-values)
+           stream)))
 
 (defmacro with-output-to-source-file ((stream relative-path &key no-header-p) &body body)
   "Executes BODY with STREAM bound to an output file stream which
@@ -131,20 +186,21 @@ unless NO-HEADER-P is true."
   "Dumps several methods to the CL-UNICODE source file methods.lisp
 using DUMP-METHOD."
   (with-output-to-source-file (out "../methods.lisp")
-    (dump-method 'script 'script* out)
-    (dump-method 'code-block 'code-block* out)
-    (dump-method 'word-break 'word-break* out)
-    (dump-method 'age 'age* out #'equal)
-    (dump-method 'general-category 'general-category* out)
-    (dump-method 'bidi-class 'bidi-class* out)
-    (dump-method 'numeric-type 'numeric-type* out)
-    (dump-method 'numeric-value 'numeric-value* out #'eql)
-    (dump-method 'combining-class 'combining-class* out #'eql)
-    (dump-method 'bidi-mirroring-glyph% 'bidi-mirroring-glyph* out #'eql)
-    (dump-method 'binary-props 'binary-props* out #'equal)
-    (dump-method 'idna-mapping 'idna-mapping* out #'equal)
-    (dump-method 'decomposition-mapping 'decomposition-mapping* out #'equal)
-    (dump-method 'case-folding-mapping 'case-folding-mapping* out #'equal)))
+    (dump-method 'script 'script* out :symbolp t)
+    (dump-method 'code-block 'code-block* out :symbolp t)
+    (dump-method 'word-break 'word-break* out :symbolp t)
+    (dump-method 'age 'age* out :test #'equal)
+    (dump-method 'general-category 'general-category* out
+                 :symbolp t :default '#.(property-symbol "Cn"))
+    (dump-method 'bidi-class 'bidi-class* out :symbolp t)
+    (dump-method 'numeric-type 'numeric-type* out :symbolp t)
+    (dump-method 'numeric-value 'numeric-value* out :test #'eql)
+    (dump-method 'combining-class 'combining-class* out :test #'eql :default 0)
+    (dump-method 'bidi-mirroring-glyph% 'bidi-mirroring-glyph* out :test #'eql)
+    (dump-method 'binary-props 'binary-props* out :test #'equal)
+    (dump-method 'idna-mapping 'idna-mapping* out :test #'equal)
+    (dump-method 'decomposition-mapping 'decomposition-mapping* out :test #'equal)
+    (dump-method 'case-folding-mapping 'case-folding-mapping* out :test #'equal)))
 
 (defun dump-hash-table (hash-table-name stream)
   "Writes code to the STREAM which reinitializes the hash table
