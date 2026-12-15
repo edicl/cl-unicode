@@ -98,17 +98,43 @@ See also PROPERTY-SYMBOL."
   (values (gethash symbol *canonical-names*)))
 ) ;; END EVAL-WHEN
 
-(defun tree-lookup (code-point tree)
-  "Looks up an attribute for CODE-POINT in the binary search tree
-TREE.  TREE is a tree as created by BUILD-TREE."
-  (labels ((try (node)
-             (and node
-                  (destructuring-bind (((from . to) . value) left-branch right-branch)
-                      node
-                    (cond ((< code-point from) (try left-branch))
-                          ((> code-point to) (try right-branch))
-                          (t value))))))
-    (try tree)))
+(defun packed-vector (vector bits)
+  "Returns VECTOR as a \(SIMPLE-ARRAY \(UNSIGNED-BYTE BITS) \(*)).  It is
+only copied if it isn't one already: some Lisps do not keep the element
+type of literal arrays in compiled files."
+  (let ((type `(simple-array (unsigned-byte ,bits) (*))))
+    (if (typep vector type)
+        vector
+        (coerce vector type))))
+
+(defmacro define-packed-property (name (&key shift stage2-bits symbolp)
+                                  stage1 stage2 table-values)
+  "Defines a method NAME for integers which looks up a property of a
+code point in a two-stage table as created by BUILD-PACKED-TABLE:
+STAGE1 maps \(ASH CODE-POINT \(- SHIFT)) to a block number, STAGE2
+holds the blocks of 2^SHIFT indices into the vector TABLE-VALUES of
+distinct values.  Integers which are not code points get the value at
+index 0.  If SYMBOLP is true, the values are property symbols and the
+method returns two values - the canonical name of the symbol and the
+symbol."
+  `(let ((stage1 (packed-vector ',stage1 16))
+         (stage2 (packed-vector ',stage2 ,stage2-bits))
+         (table-values ',table-values)
+         ,@(when symbolp
+                 `((names (map 'vector 'property-name ',table-values)))))
+     (declare (type (simple-array (unsigned-byte 16) (*)) stage1)
+              (type (simple-array (unsigned-byte ,stage2-bits) (*)) stage2)
+              (simple-vector table-values ,@(when symbolp '(names))))
+     (defmethod ,name ((code-point integer))
+       (let ((index (if (< -1 code-point +code-point-limit+)
+                        (let ((code-point code-point))
+                          (declare (type (integer 0 (#.+code-point-limit+)) code-point))
+                          (aref stage2 (+ (ash (aref stage1 (ash code-point ,(- shift))) ,shift)
+                                          (logand code-point ,(1- (ash 1 shift))))))
+                        0)))
+         ,(if symbolp
+              `(values (svref names index) (svref table-values index))
+              `(svref table-values index))))))
 
 (defgeneric mapping (c position want-code-point-p)
   (:documentation "Returns the simple case mapping for the character C
