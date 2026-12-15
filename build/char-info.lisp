@@ -149,7 +149,14 @@ the character \(as a list of \(status, code point)) if explicitly specified.")
                           :initform nil
                           :accessor decomposition-mapping*
                           :type list
-                          :documentation "Character decomposition mapping including optional Compatibility Formatting Tag"))
+                          :documentation "Character decomposition mapping including optional Compatibility Formatting Tag")
+   (quick-check :initarg :quick-check
+                :initform 0
+                :accessor quick-check*
+                :type (unsigned-byte 8)
+                :documentation "The Quick_Check properties of the character for
+the four normalization forms, two bits each \(see QUICK-CHECK-SHIFT): 0
+for Yes, 1 for No, 2 for Maybe."))
   (:documentation "A CHAR-INFO object is a datastructure which is used
 to \(temporarily) hold the information about one character as gathered
 from parsing the Unicode data files - see the code in read.lisp."))

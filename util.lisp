@@ -294,6 +294,17 @@ is a Lisp character."
        (integer ,c)
        (character (char-code ,c)))))
 
+(defun quick-check-shift (form)
+  "Returns the position of the two Quick_Check bits for the
+normalization form FORM \(one of :NFD, :NFKD, :NFC, or :NFKC) in the
+values returned by QUICK-CHECK-BITS."
+  (case form
+    (:nfd 0)
+    (:nfkd 2)
+    (:nfc 4)
+    (:nfkc 6)
+    (otherwise (signal-unicode-error "Unknown normalization form ~S." form))))
+
 (defun canonical-sort (code-points)
   "Unicode Canonical Sort algorithm"
   (flet ((csort (acc)

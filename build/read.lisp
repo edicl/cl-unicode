@@ -201,6 +201,19 @@ script to the corresponding entries in *CHAR-DATABASE*."
         when char-info
           do (setf (decomposition-mapping* char-info) mapping)))
 
+(defun add-binary-property (code-point-range property)
+  "Adds the binary property PROPERTY to all code points in
+CODE-POINT-RANGE, creating CHAR-INFO objects where needed."
+  (pushnew property *binary-properties* :test #'eq)
+  (with-code-point-range (code-point code-point-range)
+    (let ((char-info (aref *char-database* code-point)))
+      (unless char-info
+        ;; the data files actually contain some information for
+        ;; unassigned (but reserved) code points, like e.g. #xfff0
+        (setf char-info (make-instance 'char-info :code-point code-point)
+              (aref *char-database* code-point) char-info))
+      (push property (binary-props* char-info)))))
+
 (defun read-binary-properties ()
   "Parses the file \"PropList.txt\" and adds information about binary
 properties to the corresponding entries in *CHAR-DATABASE*."
@@ -211,15 +224,7 @@ properties to the corresponding entries in *CHAR-DATABASE*."
     ;; point not being mentioned in UnicodeData.txt - see also the
     ;; initform for GENERAL-CATEGORY in the definition of CHAR-INFO
     (unless (eq property '#.(property-symbol "NoncharacterCodePoint"))
-      (pushnew property *binary-properties* :test #'eq)
-      (with-code-point-range (code-point code-point-range)
-        (let ((char-info (aref *char-database* code-point)))
-          (unless char-info
-            ;; this file actually contains some information for
-            ;; unassigned (but reserved) code points, like e.g. #xfff0
-            (setf char-info (make-instance 'char-info :code-point code-point)
-                  (aref *char-database* code-point) char-info))
-          (push property (binary-props* char-info)))))))
+      (add-binary-property code-point-range property))))
 
 (defun read-derived-age ()
   "Parses the file \"DerivedAge.txt\" and adds information about the
@@ -238,6 +243,42 @@ mirroring glyphs to the corresponding entries in *CHAR-DATABASE*."
       (let ((char-info (aref *char-database* code-point)))
         (when char-info
           (setf (bidi-mirroring-glyph* char-info) mirroring-glyph))))))
+
+(defun read-normalization-props ()
+  "Parses the file \"DerivedNormalizationProps.txt\" and adds the
+Quick_Check properties and the binary properties
+Full_Composition_Exclusion and Changes_When_NFKC_Casefolded to the
+corresponding entries in *CHAR-DATABASE*.  Stores the NFKC_Casefold
+mappings in the *NFKC-CASEFOLD-MAPPINGS* hash table."
+  (clrhash *nfkc-casefold-mappings*)
+  (with-unicode-file ("DerivedNormalizationProps.txt" contents)
+    (destructuring-bind (code-point-range name &optional value &rest rest) contents
+      (declare (ignore rest))
+      (let ((property (parse-value name 'symbol nil))
+            (range (parse-code-point code-point-range)))
+        (flet ((set-quick-check (form)
+                 (let ((bits (cond ((string= value "N") 1)
+                                   ((string= value "M") 2)
+                                   (t (error "Unknown Quick_Check value ~S." value)))))
+                   (with-code-point-range (code-point range)
+                     (let ((char-info (aref *char-database* code-point)))
+                       (unless char-info
+                         (setf char-info (make-instance 'char-info :code-point code-point)
+                               (aref *char-database* code-point) char-info))
+                       (setf (ldb (byte 2 (quick-check-shift form)) (quick-check* char-info))
+                             bits))))))
+          (case property
+            ((#.(property-symbol "FullCompositionExclusion")
+              #.(property-symbol "ChangesWhenNFKCCasefolded"))
+             (add-binary-property range property))
+            (#.(property-symbol "NFDQC") (set-quick-check :nfd))
+            (#.(property-symbol "NFKDQC") (set-quick-check :nfkd))
+            (#.(property-symbol "NFCQC") (set-quick-check :nfc))
+            (#.(property-symbol "NFKCQC") (set-quick-check :nfkc))
+            (#.(property-symbol "NFKCCF")
+             (let ((mapping (parse-value value 'hex-list nil)))
+               (with-code-point-range (code-point range)
+                 (setf (gethash code-point *nfkc-casefold-mappings*) (list mapping)))))))))))
 
 (defun read-jamo ()
   "Parses the file \"Jamo.txt\" and stores information about Jamo
@@ -346,7 +387,8 @@ source code files for CL-UNICODE."
   (read-special-casing)
   (read-case-folding-mapping)
   (set-default-bidi-classes)
-  (add-hangul-decomposition))
+  (add-hangul-decomposition)
+  (read-normalization-props))
 
 (defun build-name-mappings ()
   "Initializes and fills the hash tables which map code points to

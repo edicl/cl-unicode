@@ -402,8 +402,48 @@ the possible return values of CODE-BLOCK."
                              mapping)
                 nconc (compatibility-decomposition c))))))
 
+(defgeneric quick-check (c form)
+  (:documentation "Returns the Quick_Check property of a character for
+the normalization form FORM \(one of :NFC, :NFD, :NFKC, or :NFKD) as
+:YES, :NO, or :MAYBE.  C can be the character's code point \(a positive
+integer) or a \(Lisp) character assuming its character code is also its
+Unicode code point.
+
+If C is a string or a list of characters or code points, the quick
+check algorithm of UAX #15 is applied: :YES means that C is in
+normalization form FORM, :NO that it is not, and :MAYBE that the
+normalization has to be computed to find out.")
+  (:method ((char character) form)
+    (quick-check (char-code char) form))
+  (:method ((code-point integer) form)
+    (case (ldb (byte 2 (quick-check-shift form)) (or (quick-check-bits code-point) 0))
+      (0 :yes)
+      (1 :no)
+      (t :maybe)))
+  (:method ((chars sequence) form)
+    (let ((shift (quick-check-shift form))
+          (last-class 0)
+          (result :yes))
+      (map nil
+           (lambda (c)
+             (let* ((code-point (ensure-code-point c))
+                    (class (combining-class code-point)))
+               (when (and (/= class 0) (> last-class class))
+                 (return-from quick-check :no))
+               (case (ldb (byte 2 shift) (or (quick-check-bits code-point) 0))
+                 (0)
+                 (1 (return-from quick-check :no))
+                 (t (setq result :maybe)))
+               (setq last-class class)))
+           chars)
+      result)))
+
 (defgeneric normalization-form-d (s)
   (:documentation "NFD decomposition - per character canonical decomposition followed by canonical sort. Returns list of code points.")
+  (:method :around ((chars sequence))
+    (if (eq (quick-check chars :nfd) :yes)
+        (map 'list (lambda (c) (ensure-code-point c)) chars)
+        (call-next-method)))
   (:method ((char character))
     (canonical-decomposition char))
   (:method ((code-point integer))
@@ -417,6 +457,10 @@ the possible return values of CODE-BLOCK."
 
 (defgeneric normalization-form-k-d (s)
   (:documentation "NFKD decomposition - per character compatibility decomposition followed by canonical sort. Returns list of code points.")
+  (:method :around ((chars sequence))
+    (if (eq (quick-check chars :nfkd) :yes)
+        (map 'list (lambda (c) (ensure-code-point c)) chars)
+        (call-next-method)))
   (:method ((char character))
     (compatibility-decomposition char))
   (:method ((code-point integer))
@@ -435,7 +479,9 @@ the possible return values of CODE-BLOCK."
   (:method ((code-point integer))
     (normalization-form-c (list code-point)))
   (:method (chars)
-    (canonical-composition (normalization-form-d chars))))
+    (if (eq (quick-check chars :nfc) :yes)
+        (map 'list (lambda (c) (ensure-code-point c)) chars)
+        (canonical-composition (normalization-form-d chars)))))
 
 (defgeneric normalization-form-k-c (s)
   (:documentation "NFKC normalization - per character compatibility decomposition followed by canonical sort and canonical composition. Returns list of code points.")
@@ -444,7 +490,35 @@ the possible return values of CODE-BLOCK."
   (:method ((code-point integer))
     (normalization-form-k-c (list code-point)))
   (:method (chars)
-    (canonical-composition (normalization-form-k-d chars))))
+    (if (eq (quick-check chars :nfkc) :yes)
+        (map 'list (lambda (c) (ensure-code-point c)) chars)
+        (canonical-composition (normalization-form-k-d chars)))))
+
+(defgeneric identifier-case-fold (c)
+  (:documentation "Returns the NFKC_Casefold of C as a list of code
+points \(as used for identifier matching, see UAX #31).  C can be the
+character's code point \(a positive integer) or a \(Lisp) character
+assuming its character code is also its Unicode code point; the result
+is then the NFKC_Casefold mapping of that character.  If C is a string
+or a list of characters or code points, the result is
+toNFKC_Casefold of C, i.e. the mappings of its characters in NFC.")
+  (:method ((char character))
+    (identifier-case-fold (char-code char)))
+  (:method ((code-point integer))
+    (let ((mapping (gethash code-point *nfkc-casefold-mappings*)))
+      (if mapping
+          (copy-list (first mapping))
+          (list code-point))))
+  (:method ((chars sequence))
+    (normalization-form-c (mapcan #'identifier-case-fold (coerce chars 'list)))))
+
+(defun identifier-case-fold-mapping (c &key want-code-point-p)
+  "Returns IDENTIFIER-CASE-FOLD of C as a list of characters, or as a
+list of code points if WANT-CODE-POINT-P is true."
+  (let ((code-points (identifier-case-fold c)))
+    (if want-code-point-p
+        code-points
+        (mapcar #'code-char code-points))))
 
 (defun binary-properties ()
   "Returns a sorted list of all binary properties known to CL-UNICODE.
