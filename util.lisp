@@ -174,27 +174,37 @@ lowercase, 1 uppercase, and 2 titlecase.  Returns a code point list.")
     (loop for c in chars
           append (case-folding c want-code-point-p))))
 
-(defun cjk-unified-ideograph-p (code-point)
-  "Returns a true value if CODE-POINT is the code point of a CJK
-unified ideograph for which we can algorithmically derive the name."
-  (or (<= #x3400 code-point #x4db5)
-      (<= #x4e00 code-point #x9fc3)
-      (<= #x20000 code-point #x2a6d6)))
+(defun derived-name-prefix (code-point)
+  "Returns the prefix of the name of CODE-POINT if this name is
+derived by rule NR2 of section 4.8 of the Unicode book \(see
+*DERIVED-NAME-RANGES*)."
+  (loop for (from to prefix) in *derived-name-ranges*
+        when (<= from code-point to)
+        return prefix))
 
-(defun maybe-compute-cjk-name (code-point)
-  "Computes the name for CODE-POINT if CODE-POINT denotes a CJK
-unified ideograph the name of which can be algorithmically derived."
-  (when (cjk-unified-ideograph-p code-point)
-    (format nil "CJK UNIFIED IDEOGRAPH-~X" code-point)))
+(defun maybe-compute-derived-name (code-point)
+  "Computes the name for CODE-POINT if CODE-POINT denotes a character
+\(like a CJK unified ideograph) the name of which can be
+algorithmically derived from its code point."
+  (let ((prefix (derived-name-prefix code-point)))
+    (when prefix
+      (format nil "~A~X" prefix code-point))))
 
-(defun maybe-find-cjk-code-point (name)
-  "Computes the code point for NAME if NAME is the name of a CJK
-unified ideograph the name of which can be algorithmically derived."
-  (ppcre:register-groups-bind ((#'parse-hex code-point))
-      ;; canonicalized
-      ("(?i)^CJKUNIFIEDIDEOGRAPH([0-9A-F]{4,5}|10[0-9A-F]{4})$" name)
-    (when (cjk-unified-ideograph-p code-point)
-      code-point)))
+(defun maybe-find-derived-name-code-point (name)
+  "Computes the code point for NAME if NAME is the \(canonicalized)
+name of a character \(like a CJK unified ideograph) the name of which
+can be algorithmically derived from its code point."
+  (loop for (from to nil canonical-prefix) in *derived-name-ranges*
+        for start = (length canonical-prefix)
+        when (and (< start (length name) (+ start 7))
+                  (string-equal canonical-prefix name :end2 start)
+                  (every (lambda (char) (digit-char-p char 16))
+                         (subseq name start)))
+        do (let ((code-point (parse-hex (subseq name start))))
+             (when (and (<= from code-point to)
+                        (string-equal (format nil "~X" code-point)
+                                      name :start2 start))
+               (return code-point)))))
 
 (defmacro define-hangul-constant (name value)
   "Simple helper macro to define some constants needed for the Hangul

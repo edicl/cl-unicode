@@ -310,6 +310,21 @@
 (= #x340f (character-named "CJK UNIFIED IDEOGRAPH-340F" :want-code-point-p t))
 (= #x340f (character-named "CJK unified ideograph 340F" :want-code-point-p t))
 (null (character-named "CJK UNIFIED IDEOGRAPH-33fe"))
+(string= (unicode-name #x9fef) "CJK UNIFIED IDEOGRAPH-9FEF")
+(string= (unicode-name #x2a700) "CJK UNIFIED IDEOGRAPH-2A700")
+(= #x2a700 (character-named "cjk unified ideograph-2a700" :want-code-point-p t))
+(null (character-named "CJK UNIFIED IDEOGRAPH-02A700"))
+(null (unicode-name #x2a6de))
+
+;; other names derived from the code point
+(string= (unicode-name #x17000) "TANGUT IDEOGRAPH-17000")
+(= #x17000 (character-named "TANGUT IDEOGRAPH-17000" :want-code-point-p t))
+(null (character-named "TANGUT IDEOGRAPH-187F8"))
+(string= (unicode-name #x30000) "CJK UNIFIED IDEOGRAPH-30000")
+(string= (unicode-name #x18b00) "KHITAN SMALL SCRIPT CHARACTER-18B00")
+(= #x18b00 (character-named "KHITAN SMALL SCRIPT CHARACTER-18B00" :want-code-point-p t))
+(string= (unicode-name #xf900) "CJK COMPATIBILITY IDEOGRAPH-F900")
+(= #xf900 (character-named "CJK COMPATIBILITY IDEOGRAPH-F900" :want-code-point-p t))
 
 ;; different ages
 (equal '(2 0) (age (character-named "HANGUL SYLLABLE PWILH" :want-code-point-p t)))

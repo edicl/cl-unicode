@@ -131,6 +131,65 @@ succeeded."
                       errors)))
             errors))))))
 
+(defun name-tests (&key (file-name
+                         (make-pathname :name "DerivedName"
+                                        :type "txt" :version nil
+                                        :directory (append (pathname-directory *this-file*)
+                                                           '(:up "build" "data" "extracted"))
+                                        :defaults *this-file*))
+                     verbose)
+  "Checks UNICODE-NAME and CHARACTER-NAMED against the Unicode data
+file FILE-NAME \(\"DerivedName.txt\") which lists the name of every
+named code point.  Also checks that all other code points have no name.
+Prints each line to *STANDARD-OUTPUT* if VERBOSE is true and shows a
+simple progress indicator otherwise.  Returns a true value iff all tests
+succeeded."
+  (let ((named (make-hash-table))
+        (sweep-done-p nil))
+    (and
+     (with-open-file (stream file-name :external-format :utf-8)
+       (do-tests ((format nil "Names from file ~S" (file-namestring file-name))
+                  (not verbose))
+         (let ((line (loop for line = (or (read-line stream nil) (done))
+                           when (and (plusp (length line))
+                                     (char/= (char line 0) #\#))
+                           return line)))
+           (when verbose
+             (format t "~&~A" line))
+           (let* ((semicolon (position #\; line))
+                  (range (string-trim " " (subseq line 0 semicolon)))
+                  (pattern (string-trim " " (subseq line (1+ semicolon))))
+                  (dots (search ".." range))
+                  (from (parse-integer range :end dots :radix 16))
+                  (to (if dots (parse-integer range :start (+ dots 2) :radix 16) from))
+                  errors)
+             (loop for code-point from from to to
+                   for name = (if (char= #\* (char pattern (1- (length pattern))))
+                                  (format nil "~A~X" (subseq pattern 0 (1- (length pattern))) code-point)
+                                  pattern)
+                   do (setf (gethash code-point named) t)
+                      (unless (equal name (unicode-name code-point))
+                        (push (format nil "#x~X should be named ~S, got ~S"
+                                      code-point name (unicode-name code-point))
+                              errors))
+                      (unless (eql code-point (character-named name :want-code-point-p t))
+                        (push (format nil "~S should be #x~X, got ~S"
+                                      name code-point (character-named name :want-code-point-p t))
+                              errors))
+                   while (< (length errors) 10))
+             errors))))
+     (do-tests ("Code points without a name" nil)
+       (when sweep-done-p
+         (done))
+       (setq sweep-done-p t)
+       (loop for code-point below +code-point-limit+
+             for name = (and (not (gethash code-point named))
+                             (unicode-name code-point))
+             when name
+             collect (format nil "#x~X should have no name, got ~S" code-point name)
+             and count t into errors
+             while (< errors 10))))))
+
 (defun normalization-tests (&key (file-name
                                   (make-pathname :name "normalization-forms"
                                                  :type nil :version nil
@@ -179,6 +238,7 @@ above."
                                                                 :defaults *this-file*)))
       (run-test-suite (property-tests :verbose verbose))
       (run-test-suite (simple-tests :verbose verbose))
-      (run-test-suite (normalization-tests :verbose verbose)))
+      (run-test-suite (normalization-tests :verbose verbose))
+      (run-test-suite (name-tests :verbose verbose)))
     (format t "~2&~:[Some tests failed~;All tests passed~]." successp)
     successp))

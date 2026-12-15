@@ -52,6 +52,13 @@ names.")
   "A hash table which maps code points to the corresponding Unicode
 1.0 character names.")
 
+(defvar *derived-name-ranges* nil
+  "A list of entries \(FROM TO PREFIX CANONICAL-PREFIX) for the code
+point ranges the names of which are derived by rule NR2 of section 4.8
+of the Unicode book \(like \"CJK UNIFIED IDEOGRAPH-4E00\"): the name
+is PREFIX followed by the code point in hexadecimal.  CANONICAL-PREFIX
+is PREFIX canonicalized by CANONICALIZE-NAME.")
+
 (defvar *case-mappings* (make-hash-table :size 2100)
   "A hash table which maps code points to three-element lists
 containing the lowercase, uppercase, and titlecasse mapping of the

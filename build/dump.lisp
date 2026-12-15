@@ -194,7 +194,8 @@ DUMP-LIST."
     (dump-list '*scripts* out)
     (dump-list '*code-blocks* out)
     (dump-list '*binary-properties* out)
-    (dump-list '*bidi-classes* out)))
+    (dump-list '*bidi-classes* out)
+    (dump-list '*derived-name-ranges* out)))
 
 (defun dump-derived-tests ()
   "Parses the Unicode data file \"DerivedCoreProperties.txt\" \(which
