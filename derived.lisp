@@ -106,7 +106,7 @@
                   (= (ensure-code-point c) designator)))
                (cons
                 (let ((from (car designator))
-                      (to (car designator)))
+                      (to (cdr designator)))
                   (assert (and (typep from 'integer) (typep to 'integer)) (designator)
                           "Car and cdr of ~S must both be integers." designator)
                   (lambda (c)
