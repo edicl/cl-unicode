@@ -96,7 +96,7 @@ point.")
   (:method ((code-point integer))
    (or (gethash code-point *code-points-to-names*)
        (maybe-compute-hangul-syllable-name code-point)
-       (maybe-compute-cjk-name code-point))))
+       (maybe-compute-derived-name code-point))))
 
 (defgeneric unicode1-name (c)
   (:documentation "Returns the Unicode 1.0 name of a character as a
@@ -160,7 +160,7 @@ CHAR-CODE-LIMIT is smaller than +CODE-POINT-LIMIT+."
   (let* ((canonicalized-name (canonicalize-name name))
          (code-point (or (gethash canonicalized-name *names-to-code-points*)
                          (maybe-find-hangul-syllable-code-point canonicalized-name)
-                         (maybe-find-cjk-code-point canonicalized-name)
+                         (maybe-find-derived-name-code-point canonicalized-name)
                          (and try-unicode1-names-p
                               (gethash canonicalized-name *unicode1-names-to-code-points*))
                          (and try-abbreviations-p

@@ -239,6 +239,25 @@ mirroring glyphs to the corresponding entries in *CHAR-DATABASE*."
         (when char-info
           (setf (bidi-mirroring-glyph* char-info) mirroring-glyph))))))
 
+(defun read-derived-names ()
+  "Parses the file \"extracted/DerivedName.txt\" and stores the code
+point ranges the names of which are derived by rule NR2 \(the entries
+ending with an asterisk) in *DERIVED-NAME-RANGES*."
+  (setq *derived-name-ranges* nil)
+  (with-unicode-codepoint-file ((code-point-range name) "extracted/DerivedName.txt")
+    (let ((length (length name)))
+      (when (char= (char name (1- length)) #\*)
+        (let ((prefix (subseq name 0 (1- length))))
+          (push (list (code-point-range-start code-point-range)
+                      (if (atom code-point-range)
+                          code-point-range
+                          (cdr code-point-range))
+                      prefix
+                      (string-upcase (canonicalize-name prefix)))
+                *derived-name-ranges*)))))
+  (setq *derived-name-ranges*
+        (sort *derived-name-ranges* #'< :key #'first)))
+
 (defun read-jamo ()
   "Parses the file \"Jamo.txt\" and stores information about Jamo
 short names in the *JAMO-SHORT-NAMES* hash table.  This information is
@@ -341,6 +360,7 @@ source code files for CL-UNICODE."
   (read-derived-age)
   (read-mirroring-glyphs)
   (read-jamo)
+  (read-derived-names)
   (read-property-aliases)
   (read-idna-mapping)
   (read-special-casing)
@@ -351,15 +371,21 @@ source code files for CL-UNICODE."
 (defun build-name-mappings ()
   "Initializes and fills the hash tables which map code points to
 \(Unicode 1.0) names and vice versa using the information in
-*CHAR-DATABASE*."
+*CHAR-DATABASE*.  Names which are derived from the code point \(see
+*DERIVED-NAME-RANGES*) are not stored."
   (clrhash *names-to-code-points*)
   (clrhash *unicode1-names-to-code-points*)
   (clrhash *code-points-to-names*)
   (clrhash *code-points-to-unicode1-names*)
   (loop for char-info across *char-database*
-        for name = (and char-info (name char-info))
-        for unicode1-name = (and char-info (unicode1-name* char-info))
         for code-point = (and char-info (code-point char-info))
+        for derived-name = (and char-info (maybe-compute-derived-name code-point))
+        for name = (and char-info (not derived-name) (name char-info))
+        for unicode1-name = (and char-info (unicode1-name* char-info))
+        when (and derived-name (name char-info)
+                  (string/= derived-name (name char-info)))
+        do (error "Name ~S of code point #x~X does not match derived name ~S."
+                  (name char-info) code-point derived-name)
         when name
         do (setf (gethash code-point *code-points-to-names*) name
                  (gethash (canonicalize-name name) *names-to-code-points*) code-point)
