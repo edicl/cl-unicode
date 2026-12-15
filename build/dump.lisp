@@ -224,14 +224,17 @@ SUCCESSP is NIL.  The test designator isn't actually written to the
 stream, though, but handed over to REALLY-ADD-TEST."
                  (when (< code-point +code-point-limit+)
                    (really-add-test `(,code-point ,property ,successp)))))
-        (with-unicode-codepoint-file ((code-point-range property) "DerivedCoreProperties.txt")
-          (cond ((atom code-point-range)
-                 (add-test code-point-range property)
-                 (add-test (1+ code-point-range) property nil))
-                (t
-                 (add-test (car code-point-range) property)
-                 (add-test (cdr code-point-range) property)
-                 (add-test (1+ (cdr code-point-range)) property nil))))
+        (with-unicode-codepoint-file ((code-point-range property (value string nil))
+                                      "DerivedCoreProperties.txt")
+          ;; lines with a value (e.g. InCB since 15.1) are not binary properties
+          (unless value
+            (cond ((atom code-point-range)
+                   (add-test code-point-range property)
+                   (add-test (1+ code-point-range) property nil))
+                  (t
+                   (add-test (car code-point-range) property)
+                   (add-test (cdr code-point-range) property)
+                   (add-test (1+ (cdr code-point-range)) property nil)))))
         (print last-test out)))))
 
 (defun dump-normalization-tests ()

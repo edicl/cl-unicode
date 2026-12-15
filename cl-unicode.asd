@@ -36,8 +36,7 @@
                 (:file "util")))
 
 (defsystem :cl-unicode/build
-  ;; FLEXI-STREAMS is only needed to /build/ CL-UNICODE
-  :depends-on (:cl-unicode/base :flexi-streams)
+  :depends-on (:cl-unicode/base)
   :license "BSD-2-Clause"
   :components ((:module "build"
                 :serial t
